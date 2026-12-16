@@ -28,7 +28,6 @@ def send_msg(chat_id, text, reply_to=None):
 def send_to_all(text):
     for cid in CHAT_IDS: send_msg(cid, text)
 
-# ========== الاخبار + حماية من الحظر ==========
 def parse_event_time(raw):
     raw = (raw or "").strip()
     if not raw or "All" in raw or "Tentative" in raw or ":" not in raw: return None
@@ -128,6 +127,8 @@ def get_news_result_text(title, actual, forecast, previous):
         else: res = "النتيجة: سلبي للدولار 🔴\nيعني إيجابي للذهب 🟢"
     if lines: return "\n".join(lines) + "\n\n" + res
     return res
+
+# ========== حماية الحظر - كاش 3 دقايق ==========
 _ff_cache = {"time": None, "raw": []}
 def parse_ff_datetime(e):
     for key in ["datetimeUtc", "datetime", "dateTime", "date", "dateUtc"]:
@@ -303,6 +304,8 @@ def check_news_alert():
             sent_today.add(f"news-after-{dt}-{title}")
 def send_weekly_report_to(chat_id):
     all_n = get_all_news(force_fresh=False)
+    if not all_n:
+        all_n = get_all_news(force_fresh=True)
     try:
         now = datetime.utcnow() + timedelta(hours=3)
         today = now.date()
@@ -324,6 +327,8 @@ def send_daily_report_to(chat_id):
         day = days_ar.get(now.strftime("%A"), now.strftime("%A"))
         date_str = f"{day} {now.day} {months_ar[now.month]}"
         all_n = get_all_news(force_fresh=False)
+        if not all_n:
+            all_n = get_all_news(force_fresh=True)
         today_list = [x for x in all_n if x["dt"].date() == now.date()][:12]
         if not today_list:
             txt = f"عائلة ريمي - التقرير اليومي\n\n{date_str}\nبتوقيت مكة\n----------------\n\nاليوم ما توجد اخبار قوية ولا وسط يا عائلة\n\nالسوق هادي اليوم، حلل وتوكل على ربنا\nلا تستعجل، ولا تتهور\nرزقك مكتوب، وربنا معك\n\nريمي معكم، وعائلة ريمي معكم\n\nانت بعائلة ريمي، انت بامان\n@Hjjhhhbk"
@@ -400,14 +405,18 @@ def xo_check(b):
 @app.route("/webhook", methods=["POST"])
 def webhook():
     data = request.get_json(force=True, silent=True) or {}
-    if "message" in data:
-        msg = data["message"]
+    # يقبل message و channel_post - مخفي + غير مخفي
+    msg = data.get("message") or data.get("channel_post") or data.get("edited_message") or {}
+    if msg:
         chat_id = str(msg.get("chat", {}).get("id", ""))
         text = msg.get("text", "").strip()
         msg_id = msg.get("message_id")
-        user = msg.get("from", {})
-        if user.get("is_bot"): return "ok", 200
-        username = user.get("username") or user.get("first_name", "صديقي")
+        user = msg.get("from", {}) or msg.get("sender_chat", {}) or {}
+        if isinstance(user, dict) and user.get("is_bot"): return "ok", 200
+        if isinstance(user, dict):
+            username = user.get("username") or user.get("title") or user.get("first_name", "صديقي")
+        else:
+            username = str(user)
         low = text.lower()
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
             send_weekly_report_to(chat_id); return "ok", 200
