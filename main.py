@@ -400,14 +400,18 @@ def xo_check(b):
 @app.route("/webhook", methods=["POST"])
 def webhook():
     data = request.get_json(force=True, silent=True) or {}
-    if "message" in data:
-        msg = data["message"]
+    # يقبل message و channel_post - عشان الارسال المتخفي يشتغل
+    msg = data.get("message") or data.get("channel_post") or data.get("edited_message") or {}
+    if msg:
         chat_id = str(msg.get("chat", {}).get("id", ""))
         text = msg.get("text", "").strip()
         msg_id = msg.get("message_id")
-        user = msg.get("from", {})
-        if user.get("is_bot"): return "ok", 200
-        username = user.get("username") or user.get("first_name", "صديقي")
+        user = msg.get("from", {}) or msg.get("sender_chat", {}) or msg.get("author_signature", {}) or {}
+        if isinstance(user, str):
+            username = user
+        else:
+            if user.get("is_bot"): return "ok", 200
+            username = user.get("username") or user.get("title") or user.get("first_name", "صديقي")
         low = text.lower()
         if low in ["تقرير", "التقرير", "التقرير الاسبوعي", "تقرير الاسبوعي", "تقرير اخبار", "تقرير الاسبوع"]:
             send_weekly_report_to(chat_id); return "ok", 200
